@@ -60,8 +60,9 @@ Order is fixed. Include a section only when its condition holds; several can hol
 | 7 | `## Rollout` | anything must happen besides merging |
 | 8 | `## Copy & translations` | user-facing text added or changed |
 | 9 | `## Performance` | the PR claims a performance change |
-| 10 | `## Review notes` | anything to flag |
-| 11 | `## Testing` | always |
+| 10 | `## Review notes` | anything to flag, and always when the PR is large |
+| 11 | `## Check it yourself` | a person can see or use the change by running it |
+| 12 | `## Testing` | always |
 
 Detect the conditions from the diff and the conversation: migration or schema files and persisted models; locale, string-catalog or i18n files; flags, environment config, secrets, entitlements or deploy files; exported or public API surface; benchmark claims.
 
@@ -82,19 +83,36 @@ Detect the conditions from the diff and the conversation: migration or schema fi
 **Performance.** Before and after numbers, how they were measured, on what.
 
 **Review notes.** Things that need a reviewer's judgement:
-- **Where to look hardest**: the subtle or risky part.
+- **Where to look hardest**: the subtle or risky part. In a large PR, see "Large PRs" below.
 - **A over B: why**: only alternatives actually weighed, as seen in the conversation, ticket or commits. Never invent a road not taken.
 - **Failures that exist without this PR**, with the evidence ("fails identically on an unmodified base checkout") or "not checked".
 - Security, privacy and dependency changes: permissions, data sent elsewhere, packages added or bumped and why.
 - **Follow-ups** with ticket keys, and anything deliberately left out.
 
-**Testing.** Never "tested locally". Each line is `- [x] command or check: result (environment)`, and each unrun check is `- [ ] Not run: what (why)`. What the section looks like depends on the work:
-- Bug fix: the regression test that fails before and passes after, plus steps that reproduced the bug.
+**Check it yourself.** What the reader does to judge the change with their own eyes, on their own device. Four parts, each as short as it can be:
+1. **Get there**: the branch, build configuration, flags to turn on and data needed, then the way to the screen, endpoint or command.
+2. **Do this**: the main path in about 7 numbered steps or fewer, plus the one or two edge cases most worth trying.
+3. **You should see**: the expected result next to the step that produces it, concrete enough to tell right from wrong. For a bug fix, say what happened before.
+4. **Only you can tell**: what the checks already run could not show, such as how an animation or haptic feels on a physical device, real network speed, or a second account. Leave this out if there is nothing.
+
+**Testing.** What was already checked, and by which command. Never "tested locally". Each line is `- [x] command or check: result (environment)`, and each unrun check is `- [ ] Not run: what (why)`. What the section looks like depends on the work:
+- Bug fix: the regression test that fails before and passes after.
 - Refactor: say "no behaviour change" and how that was shown.
 - Docs or config only: one line.
-- Behaviour change: a **Reproduce** block with the environment, build configuration and parameters, then the main path in about 7 steps or fewer.
 - UI change: a Before/After table. Embed images or URLs you were given. Agents cannot upload images to a PR body, so otherwise fill the cells with `_pending_` and add "attach screenshots" to the open items. Never imply they are attached.
 - Long QA checklist (edge cases, locales, devices): put it in `<details><summary>Full QA checklist</summary>` at the end of the section.
+
+## Large PRs
+
+A PR is large when a reviewer can't read all of it closely in one sitting. Its size is not a problem to apologise for, but the reader's attention has to be directed, or it is spread evenly over lines that don't need it.
+
+Open **Review notes** with two lists:
+- **Read closely**: at most 5 places. Each names the file and symbol, what to judge there and why it matters. For example: "`SessionStore.merge(_:)` decides which device wins when both changed; a mistake loses user data." Pick what is costly to get wrong or hard to undo (data loss, security, concurrency, public contracts, a design that later work builds on), not what took longest to write.
+- **Skim**: what repeats a pattern or was generated, and which pattern: "the other four stores copy `SessionStore`".
+
+If independent reviewers named the parts a person should judge, start from theirs. An author is a poor judge of where their own change is risky. Leave out a part they named only if it is no longer in the diff.
+
+Do not stretch the summary to match the diff. A large PR needs a better map, not a longer description.
 
 ## Keep it short
 
@@ -159,15 +177,16 @@ Adds a unique index on `invoices(order_id, provider_event_id)`. Existing duplica
 - Look hardest at `handleWebhook`: a rejected insert is now a no-op, not an error.
 - Follow-up: PROJ-230 alerts on the rejection rate.
 
+## Check it yourself
+Local, Postgres 15:
+1. `make db-reset && make dev`
+2. `curl -X POST localhost:8000/webhooks/pay -d @fixtures/paid.json` twice, back to back. Both return 200.
+3. `SELECT count(*) FROM invoices;` returns 1 (2 on `main`).
+
 ## Testing
 - [x] `pytest tests/webhooks -k duplicate`: new test fails on `main`, passes here
 - [x] CI green on `4f2a9c1`
 - [ ] Not run: the merge script against a production copy (no access)
-
-**Reproduce** (local, Postgres 15)
-1. `make db-reset && make dev`
-2. `curl -X POST localhost:8000/webhooks/pay -d @fixtures/paid.json` twice, back to back
-3. `SELECT count(*) FROM invoices;` returns 1 (2 on `main`)
 ````
 
 Open items for that example: "Merge-script dry run still outstanding" and "Confirm the 41 duplicate count is current".
